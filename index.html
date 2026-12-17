@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Reading">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#EAF2F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E2329" media="(prefers-color-scheme: dark)">
+<title>Reading</title>
+<style>
+:root{
+  --paper:#EAF2F3; --surface:#FFFFFF; --ink:#12343B; --muted:#557077;
+  --line:#CFE0E2; --plank:#C4AE8E; --accent:#D45A42; --accent-ink:#FFFFFF;
+  --danger:#B53A30; --scrim:rgba(10,30,35,.45);
+  --met:#239A6E; --met-ink:#FFFFFF; --miss:#D0463C; --miss-bg:#F6DDDA; --miss-ink:#77211B; --pending:#1C6C80;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#0E2329; --surface:#16323A; --ink:#E3F0F1; --muted:#8FB0B5;
+    --line:#24464E; --plank:#6E5B44; --accent:#F08A72; --accent-ink:#0E2329;
+    --danger:#F28B82; --scrim:rgba(0,0,0,.6);
+    --met:#34B585; --met-ink:#0B1E17; --miss:#D9574C; --miss-bg:#3A2528; --miss-ink:#F6CBC6; --pending:#5FB3C2;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 32px);
+}
+.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+main{max-width:560px;margin:0 auto;padding:18px 18px 0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+h1{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:34px;font-weight:600;margin:6px 0 0;letter-spacing:-.01em}
+.link{background:none;border:0;padding:6px 0;color:var(--accent);font-size:15px}
+
+.today{margin:14px 0 26px}
+.today p{margin:0 0 8px;color:var(--muted)}
+.today strong{color:var(--ink);font-weight:600}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .4s ease}
+
+.tabs{display:flex;gap:4px;background:var(--line);padding:3px;border-radius:10px}
+.tabs button{flex:1;border:0;background:none;padding:7px 4px;border-radius:8px;font-size:14px;color:var(--muted)}
+.tabs button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+/* The shelf */
+.shelf{
+  display:flex;align-items:flex-end;gap:5px;overflow-x:auto;
+  min-height:214px;padding:20px 6px 0;margin-top:14px;
+  border-bottom:10px solid var(--plank);border-radius:2px;
+  scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;
+}
+.spine{
+  flex:0 0 auto;width:46px;border:0;border-radius:3px 3px 1px 1px;
+  color:#fff;padding:12px 0;writing-mode:vertical-rl;
+  display:flex;align-items:center;justify-content:space-between;
+  font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:15px;font-weight:600;
+  overflow:hidden;position:relative;scroll-snap-align:start;
+  box-shadow:inset -6px 0 0 rgba(0,0,0,.12), inset 3px 0 0 rgba(255,255,255,.12);
+  transition:transform .15s ease;
+}
+.spine:active{transform:translateY(-6px)}
+.spine .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:100%}
+.spine .pct{font-family:-apple-system,system-ui,sans-serif;font-size:11px;font-weight:500;opacity:.85}
+.add-spine{
+  flex:0 0 auto;width:46px;height:150px;border:2px dashed var(--line);background:none;
+  border-radius:3px;color:var(--muted);font-size:26px;line-height:1;
+}
+.empty{align-self:center;color:var(--muted);padding:0 10px 30px;max-width:260px;font-size:15px}
+
+.list{margin:14px 0 30px;padding:0;list-style:none}
+.list li button{
+  width:100%;display:flex;justify-content:space-between;gap:12px;text-align:left;
+  background:none;border:0;border-bottom:1px solid var(--line);padding:11px 2px;
+}
+.list .ti{font-weight:600}
+.list .au{color:var(--muted);font-size:14px}
+.list .meta{color:var(--muted);font-size:14px;white-space:nowrap;align-self:center}
+
+h2{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:22px;font-weight:600;margin:0 0 10px}
+.stats p{margin:0 0 8px;color:var(--muted)}
+.stats strong{color:var(--ink)}
+.chart{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:16px}
+.chart div{flex:1;background:var(--accent);border-radius:2px 2px 0 0;min-height:2px;opacity:.9}
+.chart div.zero{background:var(--line)}
+.chart-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px}
+
+/* Calendar */
+.cal{margin:0 0 34px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.cal-head h2{margin:0}
+.cal-nav{display:flex;gap:4px}
+.cal-nav button{border:0;background:var(--line);width:34px;height:34px;border-radius:50%;font-size:18px;line-height:1}
+.cal-nav button:disabled{opacity:.35}
+.cal-sum{color:var(--muted);margin:0 0 12px;font-size:15px}
+.cal-sum strong{color:var(--ink)}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-dow{text-align:center;font-size:12px;color:var(--muted);padding-bottom:2px}
+.day{
+  position:relative;aspect-ratio:1/1.15;border:0;border-radius:8px;background:var(--surface);
+  overflow:hidden;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.day .fill{position:absolute;left:0;right:0;bottom:0;background:var(--accent);opacity:.28}
+.day .n{position:relative;font-size:12px;color:var(--muted)}
+.day .p{position:relative;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+/* goal reached: solid green */
+.day.met{background:var(--met)}
+.day.met .fill{display:none}
+.day.met .n,.day.met .p{color:var(--met-ink)}
+/* goal missed: red, with a darker red fill showing how far you got */
+.day.missed{background:var(--miss-bg)}
+.day.missed .fill{background:var(--miss);opacity:.55}
+.day.missed .n,.day.missed .p{color:var(--miss-ink)}
+.day.today:not(.met) .fill{background:var(--pending);opacity:.3}
+.day.today{box-shadow:inset 0 0 0 2px var(--ink)}
+.day.future{background:none}
+.day.future .n{opacity:.5}
+.day.blank{visibility:hidden}
+.day-books{list-style:none;padding:0;margin:12px 0 0}
+.day-books li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 2px}
+
+.banner{background:var(--danger);color:#fff;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:14px}
+.loading{color:var(--muted);padding:60px 0;text-align:center}
+
+/* Bottom sheet */
+.scrim{position:fixed;inset:0;background:var(--scrim);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.scrim.open{display:flex}
+.sheet{
+  background:var(--surface);width:100%;max-width:560px;max-height:90vh;overflow-y:auto;
+  border-radius:16px 16px 0 0;padding:22px 20px calc(env(safe-area-inset-bottom) + 22px);
+  animation:up .22s ease-out;
+}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.sheet h3{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:24px;margin:0 0 2px;line-height:1.2}
+.sheet .sub{color:var(--muted);margin:0 0 18px}
+label{display:block;font-size:14px;color:var(--muted);margin:14px 0 5px}
+input[type=text],input[type=number],textarea,select{
+  width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--paper);font-size:16px;
+}
+textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:10px;align-items:center}
+.row input{flex:1}
+.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:600;background:var(--accent);color:var(--accent-ink)}
+.btn.secondary{background:var(--line);color:var(--ink)}
+.btn.full{width:100%;margin-top:20px}
+.btn.danger{background:none;color:var(--danger);font-weight:500;width:100%;margin-top:8px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:34px;height:34px;border-radius:50%;border:3px solid transparent}
+.swatches button[aria-pressed="true"]{border-color:var(--ink)}
+.stars{display:flex;gap:4px}
+.stars button{background:none;border:0;font-size:28px;padding:0 2px;color:var(--line);line-height:1}
+.stars button.on{color:var(--accent)}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;border:1px solid var(--line);background:none;border-radius:9px;padding:9px 4px;font-size:14px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><div class="loading">Loading your shelf…</div></main>
+<div class="scrim" id="scrim"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script>
+const KEY = 'reading-tracker-v1';
+const COLORS = ['#1C6C80','#D45A42','#2D4A6E','#C98A2E','#4A8C96','#3F7F6A','#B4546A','#5B6F8C'];
+const STATUS = {reading:'Reading', want:'Want to read', finished:'Finished'};
+
+let state = {books:[], logs:[], goals:{dailyPages:50, yearlyBooks:12}};
+let canSave = true;
+let loaded = false;
+let tab = 'reading';
+let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+let banner = '';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dkey = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today = () => dkey(new Date());
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+/* ---------- storage ---------- */
+// Everything is stored on this device only, in the browser's local storage.
+function applySaved(saved){
+  state = {books:[], logs:[], ...saved, goals:{dailyPages:50, yearlyBooks:12, ...(saved.goals||{})}};
+  if(!state.goalHistory?.length && state.goals.dailyPages === 20) state.goals.dailyPages = 50;
+}
+async function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw) applySaved(JSON.parse(raw));
+  }catch(e){
+    canSave = false;
+    banner = "Your saved reading log couldn't be loaded, so changes won't be saved. Reload the app to try again.";
+  }
+  loaded = true;
+  render();
+}
+async function save(){
+  if(!canSave) return;
+  try{
+    localStorage.setItem(KEY, JSON.stringify(state));
+  }catch(e){
+    banner = "Your last change wasn't saved. Your phone may be low on storage."; render();
+  }
+}
+
+/* ---------- backup ---------- */
+function exportBackup(){
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `reading-backup-${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importBackup(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const data = JSON.parse(r.result);
+      if(!Array.isArray(data.books)) throw new Error('bad file');
+      if(!confirm('Replace everything in the app with this backup?')) return;
+      applySaved(data); banner = ''; closeSheet(); commit();
+    }catch(e){
+      alert("That file isn't a reading backup. Choose a file exported from this app.");
+    }
+  };
+  r.readAsText(file);
+}
+function commit(){ render(); save(); }
+
+/* ---------- derived data ---------- */
+// Each entry: {from:'YYYY-MM-DD', pages:N}. The goal in effect on a day is the latest entry on or before it.
+function goalFor(date){
+  const h = (state.goalHistory || []).filter(g => g.from <= date).sort((a,b) => a.from < b.from ? -1 : 1);
+  return h.length ? h[h.length-1].pages : (state.goalHistory?.[0]?.pages ?? state.goals.dailyPages);
+}
+const pagesOn = date => state.logs.filter(l => l.date === date).reduce((s,l) => s + l.pages, 0);
+function streak(){
+  let n = 0, d = new Date();
+  if(pagesOn(dkey(d)) === 0) d.setDate(d.getDate()-1);
+  while(pagesOn(dkey(d)) > 0){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+const pct = b => b.totalPages ? Math.min(100, Math.round(b.currentPage / b.totalPages * 100)) : 0;
+const book = id => state.books.find(b => b.id === id);
+
+/* ---------- main view ---------- */
+function render(){
+  if(!loaded) return;
+  const t = pagesOn(today());
+  const goal = state.goals.dailyPages || 0;
+  const s = streak();
+  const year = new Date().getFullYear();
+  const doneYear = state.books.filter(b => b.status === 'finished' && (b.finishedAt||'').startsWith(String(year))).length;
+  const books = state.books.filter(b => b.status === tab);
+
+  const days = [];
+  for(let i = 13; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate()-i); days.push(pagesOn(dkey(d))); }
+  const max = Math.max(...days, goal, 1);
+
+  const spines = books.map(b => {
+    const h = Math.round(130 + Math.min(1, (b.totalPages||200)/700) * 60);
+    return `<button class="spine" style="background:${b.color};height:${h}px" data-open="${b.id}" aria-label="${esc(b.title)}">
+      <span class="t">${esc(b.title)}</span>${b.status==='reading' ? `<span class="pct">${pct(b)}%</span>` : ''}</button>`;
+  }).join('');
+
+  const emptyText = {
+    reading:'Nothing on the go. Add the book you’re reading now.',
+    want:'Add books you want to read next.',
+    finished:'Books you finish will collect here.'
+  }[tab];
+
+  const listMeta = b => b.status==='reading' ? `p. ${b.currentPage} of ${b.totalPages}`
+    : b.status==='finished' ? (b.rating ? '★'.repeat(b.rating) : 'Finished') : `${b.totalPages||'?'} pages`;
+
+  $('#app').innerHTML = `
+    ${banner ? `<div class="banner" role="alert">${esc(banner)}</div>` : ''}
+    <div class="top"><h1>Reading</h1><button class="link" data-action="goals">Goals</button></div>
+    <section class="today">
+      <p><strong>${t}</strong> of ${goal} pages today${s ? ` · ${s}-day streak` : ''}</p>
+      <div class="bar"><span style="width:${goal ? Math.min(100, t/goal*100) : 0}%"></span></div>
+    </section>
+
+    <div class="tabs" role="group" aria-label="Shelf">
+      ${Object.entries(STATUS).map(([k,v]) => `<button data-tab="${k}" aria-pressed="${tab===k}">${v}</button>`).join('')}
+    </div>
+    <div class="shelf">
+      ${spines || `<p class="empty">${emptyText}</p>`}
+      <button class="add-spine" data-action="add" aria-label="Add a book">+</button>
+    </div>
+    ${books.length ? `<ul class="list">${books.map(b => `
+      <li><button data-open="${b.id}"><span><div class="ti">${esc(b.title)}</div><div class="au">${esc(b.author)}</div></span>
+      <span class="meta">${listMeta(b)}</span></button></li>`).join('')}</ul>` : '<div style="height:30px"></div>'}
+
+    ${calendarHTML()}
+
+    <section class="stats">
+      <h2>${year}</h2>
+      <p><strong>${doneYear}</strong> of ${state.goals.yearlyBooks} books finished</p>
+      <div class="bar"><span style="width:${Math.min(100, doneYear/(state.goals.yearlyBooks||1)*100)}%"></span></div>
+      <div class="chart" aria-label="Pages read in the last 14 days">
+        ${days.map(p => `<div class="${p?'':'zero'}" style="height:${p ? p/max*100 : 2}%" title="${p} pages"></div>`).join('')}
+      </div>
+      <div class="chart-labels"><span>2 weeks ago</span><span>Today</span></div>
+    </section>`;
+}
+
+/* ---------- calendar ---------- */
+function calendarHTML(){
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const now = new Date(), todayKey = today();
+  const isCurrent = y === now.getFullYear() && m === now.getMonth();
+  const daysIn = new Date(y, m+1, 0).getDate();
+  const lead = new Date(y, m, 1).getDay();
+  const monthName = calMonth.toLocaleDateString(undefined, {month:'long', year:'numeric'});
+
+  let cells = '', counted = 0, met = 0, pctSum = 0;
+  for(let i = 0; i < lead; i++) cells += '<div class="day blank"></div>';
+  for(let d = 1; d <= daysIn; d++){
+    const key = dkey(new Date(y, m, d));
+    if(key > todayKey){
+      cells += `<div class="day future"><span class="n">${d}</span></div>`;
+      continue;
+    }
+    const g = goalFor(key), p = pagesOn(key);
+    const pc = g ? Math.round(p / g * 100) : (p ? 100 : 0);
+    counted++; pctSum += Math.min(pc, 100); if(pc >= 100) met++;
+    const status = pc >= 100 ? ' met' : (key === todayKey ? '' : ' missed');
+    cells += `<button class="day${status}${key === todayKey ? ' today' : ''}" data-day="${key}"
+      aria-label="${key}: ${p} pages, ${pc}% of goal">
+      <span class="fill" style="height:${Math.min(pc,100)}%"></span>
+      <span class="n">${d}</span><span class="p">${pc}%</span></button>`;
+  }
+  const avg = counted ? Math.round(pctSum / counted) : 0;
+  return `
+    <section class="cal">
+      <div class="cal-head"><h2>${monthName}</h2>
+        <div class="cal-nav">
+          <button data-action="prevmonth" aria-label="Previous month">‹</button>
+          <button data-action="nextmonth" aria-label="Next month" ${isCurrent ? 'disabled' : ''}>›</button>
+        </div></div>
+      <p class="cal-sum">${counted ? `Goal met on <strong>${met}</strong> of ${counted} days · average <strong>${avg}%</strong>` : 'No days yet this month.'}</p>
+      <div class="cal-grid">
+        ${['S','M','T','W','T','F','S'].map(x => `<div class="cal-dow" aria-hidden="true">${x}</div>`).join('')}
+        ${cells}
+      </div>
+    </section>`;
+}
+function daySheet(key){
+  const [y,m,d] = key.split('-').map(Number);
+  const label = new Date(y, m-1, d).toLocaleDateString(undefined, {weekday:'long', month:'long', day:'numeric'});
+  const g = goalFor(key), p = pagesOn(key);
+  const pc = g ? Math.round(p / g * 100) : 0;
+  const perBook = {};
+  state.logs.filter(l => l.date === key).forEach(l => perBook[l.bookId] = (perBook[l.bookId]||0) + l.pages);
+  const rows = Object.entries(perBook).map(([id,n]) =>
+    `<li><span>${esc(book(id)?.title || 'Deleted book')}</span><span>${n} pages</span></li>`).join('');
+  openSheet(`
+    <h3>${label}</h3><p class="sub">${p} of ${g} pages · ${pc}% of goal</p>
+    <div class="bar"><span style="width:${Math.min(100,pc)}%"></span></div>
+    ${rows ? `<ul class="day-books">${rows}</ul>` : '<p class="hint" style="margin-top:14px">No reading logged this day.</p>'}
+    <button class="btn secondary full" data-action="close">Done</button>`);
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html){ $('#sheet').innerHTML = html; $('#scrim').classList.add('open'); }
+function closeSheet(){ $('#scrim').classList.remove('open'); }
+
+function addSheet(){
+  let color = COLORS[state.books.length % COLORS.length];
+  openSheet(`
+    <h3>Add a book</h3><p class="sub">It goes on your ${STATUS[tab].toLowerCase()} shelf.</p>
+    <label for="f-title">Title</label><input type="text" id="f-title" autocomplete="off">
+    <label for="f-author">Author</label><input type="text" id="f-author" autocomplete="off">
+    <label for="f-pages">Number of pages</label><input type="number" id="f-pages" inputmode="numeric" min="1">
+    <label>Spine color</label>
+    <div class="swatches">${COLORS.map(c => `<button style="background:${c}" data-color="${c}" aria-label="Color ${c}" aria-pressed="${c===color}"></button>`).join('')}</div>
+    <button class="btn full" data-action="create">Add to shelf</button>
+    <button class="btn secondary full" style="margin-top:8px" data-action="close">Cancel</button>`);
+  $('#sheet').dataset.color = color;
+  setTimeout(() => $('#f-title').focus(), 50);
+}
+
+function bookSheet(id){
+  const b = book(id); if(!b) return;
+  openSheet(`
+    <h3>${esc(b.title)}</h3><p class="sub">${esc(b.author) || 'Unknown author'}${b.totalPages ? ` · ${b.totalPages} pages` : ''}</p>
+    <div class="seg" role="group" aria-label="Status">
+      ${Object.entries(STATUS).map(([k,v]) => `<button data-status="${k}" aria-pressed="${b.status===k}">${v}</button>`).join('')}
+    </div>
+    ${b.status !== 'finished' ? `
+      <label for="f-page">I’m on page</label>
+      <div class="row"><input type="number" id="f-page" inputmode="numeric" min="0" max="${b.totalPages}" value="${b.currentPage}">
+      <button class="btn" data-action="progress">Save page</button></div>
+      <p class="hint">New pages count toward today’s goal.</p>` : ''}
+    <label>Rating</label>
+    <div class="stars">${[1,2,3,4,5].map(n => `<button data-rate="${n}" class="${n <= (b.rating||0) ? 'on':''}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('')}</div>
+    <label for="f-notes">Notes</label><textarea id="f-notes" placeholder="Favorite lines, thoughts, who recommended it…">${esc(b.notes)}</textarea>
+    <button class="btn full" data-action="savenotes">Save notes</button>
+    <button class="btn danger" data-action="delete">Delete book</button>`);
+  $('#sheet').dataset.book = id;
+}
+
+function goalsSheet(){
+  openSheet(`
+    <h3>Goals</h3><p class="sub">Set what you’re aiming for.</p>
+    <label for="g-daily">Pages per day</label><input type="number" id="g-daily" inputmode="numeric" min="0" value="${state.goals.dailyPages}">
+    <label for="g-year">Books this year</label><input type="number" id="g-year" inputmode="numeric" min="1" value="${state.goals.yearlyBooks}">
+    <button class="btn full" data-action="savegoals">Save goals</button>
+    <h3 style="font-size:20px;margin-top:28px">Backup</h3>
+    <p class="sub" style="margin-bottom:0">Your log lives only on this phone. Save a backup now and then so you can restore it if you switch phones or delete the app.</p>
+    <button class="btn secondary full" data-action="export">Save backup file</button>
+    <button class="btn secondary full" style="margin-top:8px" data-action="import">Restore from backup</button>
+    <input type="file" id="f-import" accept="application/json,.json" hidden>
+    <button class="btn danger" data-action="reset">Erase all reading data</button>`);
+}
+
+/* ---------- actions ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('button'); 
+  if(e.target.id === 'scrim'){ closeSheet(); return; }
+  if(!el) return;
+  const sheet = $('#sheet');
+  const b = book(sheet.dataset.book);
+
+  if(el.dataset.tab){ tab = el.dataset.tab; render(); return; }
+  if(el.dataset.day){ daySheet(el.dataset.day); return; }
+  if(el.dataset.open){ bookSheet(el.dataset.open); return; }
+  if(el.dataset.color){
+    sheet.dataset.color = el.dataset.color;
+    sheet.querySelectorAll('[data-color]').forEach(x => x.setAttribute('aria-pressed', x === el));
+    return;
+  }
+  if(el.dataset.status && b){
+    b.status = el.dataset.status;
+    if(b.status === 'finished'){ b.currentPage = b.totalPages; b.finishedAt = today(); }
+    else { b.finishedAt = null; if(b.status === 'reading' && !b.startedAt) b.startedAt = today(); }
+    tab = b.status; commit(); bookSheet(b.id); return;
+  }
+  if(el.dataset.rate && b){
+    const n = +el.dataset.rate; b.rating = b.rating === n ? 0 : n;
+    commit(); bookSheet(b.id); return;
+  }
+
+  switch(el.dataset.action){
+    case 'add': addSheet(); break;
+    case 'prevmonth': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()-1, 1); render(); break;
+    case 'nextmonth': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()+1, 1); render(); break;
+    case 'goals': goalsSheet(); break;
+    case 'close': closeSheet(); break;
+    case 'create': {
+      const title = $('#f-title').value.trim();
+      if(!title){ $('#f-title').focus(); return; }
+      state.books.push({
+        id: uid(), title, author: $('#f-author').value.trim(),
+        totalPages: Math.max(0, parseInt($('#f-pages').value) || 0),
+        currentPage: 0, status: tab, rating: 0, notes: '', color: sheet.dataset.color,
+        startedAt: tab === 'reading' ? today() : null,
+        finishedAt: tab === 'finished' ? today() : null
+      });
+      const nb = state.books[state.books.length-1];
+      if(tab === 'finished') nb.currentPage = nb.totalPages;
+      closeSheet(); commit(); break;
+    }
+    case 'progress': {
+      if(!b) return;
+      let p = parseInt($('#f-page').value) || 0;
+      p = Math.max(0, b.totalPages ? Math.min(p, b.totalPages) : p);
+      const delta = p - b.currentPage;
+      if(delta > 0) state.logs.push({date: today(), bookId: b.id, pages: delta});
+      b.currentPage = p;
+      if(b.status === 'want'){ b.status = 'reading'; b.startedAt = today(); }
+      if(b.totalPages && p >= b.totalPages){ b.status = 'finished'; b.finishedAt = today(); }
+      tab = b.status; closeSheet(); commit(); break;
+    }
+    case 'savenotes': if(b){ b.notes = $('#f-notes').value; closeSheet(); commit(); } break;
+    case 'delete':
+      if(b && confirm(`Delete “${b.title}” and its reading history?`)){
+        state.books = state.books.filter(x => x.id !== b.id);
+        state.logs = state.logs.filter(l => l.bookId !== b.id);
+        closeSheet(); commit();
+      } break;
+    case 'savegoals': {
+      const newDaily = Math.max(0, parseInt($('#g-daily').value) || 0);
+      if(newDaily !== state.goals.dailyPages){
+        if(!state.goalHistory?.length) state.goalHistory = [{from:'0000-00-00', pages: state.goals.dailyPages}];
+        state.goalHistory = state.goalHistory.filter(g => g.from !== today());
+        state.goalHistory.push({from: today(), pages: newDaily});
+      }
+      state.goals.dailyPages = newDaily;
+      state.goals.yearlyBooks = Math.max(1, parseInt($('#g-year').value) || 1);
+      closeSheet(); commit(); break;
+    }
+    case 'export': exportBackup(); break;
+    case 'import': $('#f-import').click(); break;
+    case 'reset':
+      if(confirm('Erase all books, notes, and reading history? This can’t be undone.')){
+        state = {books:[], logs:[], goals:{dailyPages:50, yearlyBooks:12}};
+        closeSheet(); commit();
+      } break;
+  }
+});
+document.addEventListener('change', e => {
+  if(e.target.id === 'f-import' && e.target.files[0]) importBackup(e.target.files[0]);
+});
+$('#scrim').addEventListener('click', e => { if(e.target.id === 'scrim') closeSheet(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeSheet(); });
+
+load();
+</script>
+</body>
+</html>
