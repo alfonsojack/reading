@@ -134,6 +134,7 @@ h2{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:22px;font-weig
 .remove{border:0;background:none;color:var(--muted);font-size:14px;padding:4px 2px 4px 10px}
 .day-books li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 2px}
 
+.version{text-align:center;color:var(--muted);font-size:12px;margin:30px 0 0}
 .banner{background:var(--danger);color:#fff;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:14px}
 .loading{color:var(--muted);padding:60px 0;text-align:center}
 
@@ -179,6 +180,7 @@ textarea{min-height:90px;resize:vertical}
 
 <script>
 const KEY = 'reading-tracker-v1';
+const VERSION = '1.4';
 const COLORS = ['#1C6C80','#E0674F','#5E9FA8','#F0B65A','#2D4A6E'];
 const STATUS = {reading:'Reading', want:'Want to read', finished:'Finished'};
 
@@ -326,7 +328,8 @@ function render(){
         ${days.map(p => `<div class="${p?'':'zero'}" style="height:${p ? p/max*100 : 2}%" title="${p} pages"></div>`).join('')}
       </div>
       <div class="chart-labels"><span>2 weeks ago</span><span>Today</span></div>
-    </section>`;
+    </section>
+    <p class="version">Version ${VERSION}</p>`;
 }
 
 /* ---------- calendar ---------- */
@@ -376,10 +379,11 @@ function daySheet(key){
   const g = goalFor(key), p = pagesOn(key);
   const pc = g ? Math.round(p / g * 100) : 0;
   const perBook = {};
-  state.logs.filter(l => l.date === key).forEach(l => perBook[l.bookId] = (perBook[l.bookId]||0) + l.pages);
+  state.logs.filter(l => l.date === key).forEach(l => { const k = l.bookId || 'none'; perBook[k] = (perBook[k]||0) + l.pages; });
+  const nameOf = id => id === 'none' ? 'General reading' : (book(id)?.title || 'Deleted book');
   const rows = Object.entries(perBook).map(([id,n]) =>
-    `<li><span>${esc(book(id)?.title || 'Deleted book')}</span>
-      <span>${n} pages <button class="remove" data-unlog="${id}" aria-label="Remove ${n} pages of ${esc(book(id)?.title || 'this book')}">✕</button></span></li>`).join('');
+    `<li><span>${esc(nameOf(id))}</span>
+      <span>${n} pages <button class="remove" data-unlog="${id}" aria-label="Remove ${n} pages of ${esc(nameOf(id))}">✕</button></span></li>`).join('');
   const order = {reading:0, want:1, finished:2};
   const options = [...state.books].sort((a,b) => order[a.status] - order[b.status])
     .map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
@@ -387,15 +391,15 @@ function daySheet(key){
     <h3>${label}</h3><p class="sub">${p} of ${g} pages · ${pc}% of goal</p>
     <div class="bar"><span style="width:${Math.min(100,pc)}%"></span></div>
     ${rows ? `<ul class="day-books">${rows}</ul>` : '<p class="hint" style="margin-top:14px">No reading logged this day.</p>'}
-    ${state.books.length ? `
-      <label for="d-book">Add reading for this day</label>
-      <select id="d-book">${options}</select>
-      <div class="row" style="margin-top:8px">
-        <input type="number" id="d-pages" inputmode="numeric" min="1" placeholder="Pages read">
-        <button class="btn" data-action="logday">Add</button>
-      </div>
-      <p class="hint">This also moves your bookmark forward in that book.</p>`
-    : '<p class="hint">Add a book to your shelf first, then you can log reading here.</p>'}
+    <label for="d-pages">Add reading for this day</label>
+    <div class="row">
+      <input type="number" id="d-pages" inputmode="numeric" min="1" placeholder="Pages read">
+      <button class="btn" data-action="logday">Add</button>
+    </div>
+    <select id="d-book" style="margin-top:8px" aria-label="Book (optional)">
+      <option value="">No specific book</option>${options}
+    </select>
+    <p class="hint">Picking a book also moves your bookmark forward in it.</p>
     <button class="btn secondary full" data-action="close">Done</button>`);
   $('#sheet').dataset.day = key;
 }
@@ -465,10 +469,11 @@ document.addEventListener('click', e => {
   if(el.dataset.day){ daySheet(el.dataset.day); return; }
   if(el.dataset.unlog){
     const key = sheet.dataset.day, id = el.dataset.unlog;
-    const n = state.logs.filter(l => l.date === key && l.bookId === id).reduce((t,l) => t + l.pages, 0);
+    const match = l => l.date === key && (l.bookId || 'none') === id;
+    const n = state.logs.filter(match).reduce((t,l) => t + l.pages, 0);
     const bk = book(id);
     if(!confirm(`Remove ${n} pages${bk ? ` of “${bk.title}”` : ''} from this day?`)) return;
-    state.logs = state.logs.filter(l => !(l.date === key && l.bookId === id));
+    state.logs = state.logs.filter(l => !match(l));
     if(bk) bk.currentPage = Math.max(0, bk.currentPage - n);
     commit(); daySheet(key); return;
   }
@@ -494,11 +499,13 @@ document.addEventListener('click', e => {
     case 'logday': {
       const key = sheet.dataset.day, bk = book($('#d-book').value);
       const n = parseInt($('#d-pages').value) || 0;
-      if(!bk || n <= 0){ $('#d-pages').focus(); return; }
-      state.logs.push({date: key, bookId: bk.id, pages: n});
+      if(n <= 0){ $('#d-pages').focus(); return; }
+      state.logs.push({date: key, bookId: bk ? bk.id : null, pages: n});
+      if(bk){
       bk.currentPage = bk.totalPages ? Math.min(bk.totalPages, bk.currentPage + n) : bk.currentPage + n;
       if(bk.status === 'want'){ bk.status = 'reading'; bk.startedAt = key; }
       if(bk.totalPages && bk.currentPage >= bk.totalPages && bk.status !== 'finished'){ bk.status = 'finished'; bk.finishedAt = key; }
+      }
       commit(); daySheet(key); break;
     }
     case 'prevmonth': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()-1, 1); render(); break;
