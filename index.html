@@ -16,7 +16,7 @@
 <style>
 :root{
   --paper:#EAF2F3; --surface:#FFFFFF; --ink:#12343B; --muted:#557077;
-  --line:#CFE0E2; --plank:#C4AE8E; --accent:#D45A42; --accent-ink:#FFFFFF;
+  --line:#CFE0E2; --plank:#C4AE8E; --accent:#E0674F; --accent-ink:#FFFFFF;
   --danger:#B53A30; --scrim:rgba(10,30,35,.45);
   --met:#239A6E; --met-ink:#FFFFFF; --miss:#D0463C; --miss-bg:#F6DDDA; --miss-ink:#77211B; --pending:#1C6C80;
   color-scheme:light;
@@ -131,6 +131,7 @@ h2{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:22px;font-weig
 .day.future .n{opacity:.5}
 .day.blank{visibility:hidden}
 .day-books{list-style:none;padding:0;margin:12px 0 0}
+.remove{border:0;background:none;color:var(--muted);font-size:14px;padding:4px 2px 4px 10px}
 .day-books li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 2px}
 
 .banner{background:var(--danger);color:#fff;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:14px}
@@ -178,7 +179,7 @@ textarea{min-height:90px;resize:vertical}
 
 <script>
 const KEY = 'reading-tracker-v1';
-const COLORS = ['#1C6C80','#D45A42','#2D4A6E','#C98A2E','#4A8C96','#3F7F6A','#B4546A','#5B6F8C'];
+const COLORS = ['#1C6C80','#E0674F','#5E9FA8','#F0B65A','#2D4A6E'];
 const STATUS = {reading:'Reading', want:'Want to read', finished:'Finished'};
 
 let state = {books:[], logs:[], goals:{dailyPages:50, yearlyBooks:12}};
@@ -198,6 +199,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 // Everything is stored on this device only, in the browser's local storage.
 function applySaved(saved){
   state = {books:[], logs:[], ...saved, goals:{dailyPages:50, yearlyBooks:12, ...(saved.goals||{})}};
+  state.books.forEach(b => { if(b.color === '#D45A42') b.color = '#E0674F'; });
   if(!state.goalHistory?.length && state.goals.dailyPages === 20) state.goals.dailyPages = 50;
 }
 async function load(){
@@ -258,6 +260,11 @@ function streak(){
   while(pagesOn(dkey(d)) > 0){ n++; d.setDate(d.getDate()-1); }
   return n;
 }
+function spineInk(hex){
+  const n = parseInt(hex.slice(1),16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  const lum = (0.299*r + 0.587*g + 0.114*b) / 255;
+  return lum > 0.6 ? '#12343B' : '#FFFFFF';
+}
 const pct = b => b.totalPages ? Math.min(100, Math.round(b.currentPage / b.totalPages * 100)) : 0;
 const book = id => state.books.find(b => b.id === id);
 
@@ -277,7 +284,7 @@ function render(){
 
   const spines = books.map(b => {
     const h = Math.round(130 + Math.min(1, (b.totalPages||200)/700) * 60);
-    return `<button class="spine" style="background:${b.color};height:${h}px" data-open="${b.id}" aria-label="${esc(b.title)}">
+    return `<button class="spine" style="background:${b.color};color:${spineInk(b.color)};height:${h}px" data-open="${b.id}" aria-label="${esc(b.title)}">
       <span class="t">${esc(b.title)}</span>${b.status==='reading' ? `<span class="pct">${pct(b)}%</span>` : ''}</button>`;
   }).join('');
 
@@ -371,12 +378,26 @@ function daySheet(key){
   const perBook = {};
   state.logs.filter(l => l.date === key).forEach(l => perBook[l.bookId] = (perBook[l.bookId]||0) + l.pages);
   const rows = Object.entries(perBook).map(([id,n]) =>
-    `<li><span>${esc(book(id)?.title || 'Deleted book')}</span><span>${n} pages</span></li>`).join('');
+    `<li><span>${esc(book(id)?.title || 'Deleted book')}</span>
+      <span>${n} pages <button class="remove" data-unlog="${id}" aria-label="Remove ${n} pages of ${esc(book(id)?.title || 'this book')}">✕</button></span></li>`).join('');
+  const order = {reading:0, want:1, finished:2};
+  const options = [...state.books].sort((a,b) => order[a.status] - order[b.status])
+    .map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('');
   openSheet(`
     <h3>${label}</h3><p class="sub">${p} of ${g} pages · ${pc}% of goal</p>
     <div class="bar"><span style="width:${Math.min(100,pc)}%"></span></div>
     ${rows ? `<ul class="day-books">${rows}</ul>` : '<p class="hint" style="margin-top:14px">No reading logged this day.</p>'}
+    ${state.books.length ? `
+      <label for="d-book">Add reading for this day</label>
+      <select id="d-book">${options}</select>
+      <div class="row" style="margin-top:8px">
+        <input type="number" id="d-pages" inputmode="numeric" min="1" placeholder="Pages read">
+        <button class="btn" data-action="logday">Add</button>
+      </div>
+      <p class="hint">This also moves your bookmark forward in that book.</p>`
+    : '<p class="hint">Add a book to your shelf first, then you can log reading here.</p>'}
     <button class="btn secondary full" data-action="close">Done</button>`);
+  $('#sheet').dataset.day = key;
 }
 
 /* ---------- sheets ---------- */
@@ -442,6 +463,15 @@ document.addEventListener('click', e => {
 
   if(el.dataset.tab){ tab = el.dataset.tab; render(); return; }
   if(el.dataset.day){ daySheet(el.dataset.day); return; }
+  if(el.dataset.unlog){
+    const key = sheet.dataset.day, id = el.dataset.unlog;
+    const n = state.logs.filter(l => l.date === key && l.bookId === id).reduce((t,l) => t + l.pages, 0);
+    const bk = book(id);
+    if(!confirm(`Remove ${n} pages${bk ? ` of “${bk.title}”` : ''} from this day?`)) return;
+    state.logs = state.logs.filter(l => !(l.date === key && l.bookId === id));
+    if(bk) bk.currentPage = Math.max(0, bk.currentPage - n);
+    commit(); daySheet(key); return;
+  }
   if(el.dataset.open){ bookSheet(el.dataset.open); return; }
   if(el.dataset.color){
     sheet.dataset.color = el.dataset.color;
@@ -461,6 +491,16 @@ document.addEventListener('click', e => {
 
   switch(el.dataset.action){
     case 'add': addSheet(); break;
+    case 'logday': {
+      const key = sheet.dataset.day, bk = book($('#d-book').value);
+      const n = parseInt($('#d-pages').value) || 0;
+      if(!bk || n <= 0){ $('#d-pages').focus(); return; }
+      state.logs.push({date: key, bookId: bk.id, pages: n});
+      bk.currentPage = bk.totalPages ? Math.min(bk.totalPages, bk.currentPage + n) : bk.currentPage + n;
+      if(bk.status === 'want'){ bk.status = 'reading'; bk.startedAt = key; }
+      if(bk.totalPages && bk.currentPage >= bk.totalPages && bk.status !== 'finished'){ bk.status = 'finished'; bk.finishedAt = key; }
+      commit(); daySheet(key); break;
+    }
     case 'prevmonth': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()-1, 1); render(); break;
     case 'nextmonth': calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth()+1, 1); render(); break;
     case 'goals': goalsSheet(); break;
